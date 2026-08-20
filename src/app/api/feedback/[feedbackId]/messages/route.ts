@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AuthorizationError, requireGroupMembership } from "@/lib/authorization";
 import { canAccessFeedback, getFeedbackAccessInfo } from "@/lib/student-feedback";
+import { findAccessibleMessages } from "@/lib/feedback-access";
 import { prisma } from "@/lib/prisma";
 
 async function authorize(feedbackId: string) {
@@ -34,16 +35,14 @@ export async function GET(
     const result = await authorize(feedbackId);
     if (result.error) return result.error;
 
-    const messages = await prisma.message.findMany({
-      where: { feedbackId },
-      orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        body: true,
-        createdAt: true,
-        author: { select: { id: true, name: true } },
-      },
-    });
+    // #16's data-layer filter, not just this route's own check above: even
+    // if the entry-point gate had a bug, this independently refuses to
+    // return another member's individual-feedback messages.
+    const messages = await findAccessibleMessages(
+      prisma,
+      { id: result.session!.user!.id!, role: result.session!.user!.role! },
+      feedbackId,
+    );
     return NextResponse.json({ messages });
   } catch (err) {
     if (err instanceof AuthorizationError) {
