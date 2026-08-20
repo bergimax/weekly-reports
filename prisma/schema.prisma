@@ -72,6 +72,7 @@ model FeedbackCycle {
   groupId   String
   weekLabel String
   status    CycleStatus @default(PENDING)
+  createdAt DateTime    @default(now())
 
   submission Submission?
   feedbacks  Feedback[]
