@@ -1,5 +1,6 @@
 Commands
 
+- Copy `.env.example` to `.env` before the first `npm install` — `postinstall` runs `prisma generate`, which needs `DATABASE_URL` to be *set* (not reachable, just present) or `npm install` itself fails. See `_docs/services/deployment.md`.
 - `npm install` - install dependencies
 - `npm test` - the whole suite
 - `npx vitest run tests/placeholder.test.ts` - one test
