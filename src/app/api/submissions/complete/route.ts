@@ -8,6 +8,8 @@ import {
   getCycleGroupId,
 } from "@/lib/submissions";
 import { prisma } from "@/lib/prisma";
+import { convertSubmissionIfNeeded, createGotenbergConversionService } from "@/lib/pdf-conversion";
+import { createGcsObjectStore } from "@/lib/storage";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -22,7 +24,15 @@ export async function POST(req: NextRequest) {
     await requireGroupMembership(groupId);
 
     const submission = await completeSubmission(prisma, cycleId, body?.fileType, objectPath);
-    return NextResponse.json(submission);
+
+    const conversion = await convertSubmissionIfNeeded(
+      { store: createGcsObjectStore(), conversion: createGotenbergConversionService() },
+      cycleId,
+      submission.fileType,
+      objectPath,
+    );
+
+    return NextResponse.json({ ...submission, conversion });
   } catch (err) {
     if (err instanceof AuthorizationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

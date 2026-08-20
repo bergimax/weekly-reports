@@ -23,6 +23,11 @@ export interface UploadUrlIssuer {
   ): Promise<{ url: string; expiresAt: Date }>;
 }
 
+export interface ObjectStore {
+  download(objectPath: string): Promise<Buffer>;
+  upload(objectPath: string, data: Buffer, contentType: string): Promise<void>;
+}
+
 function createStorageClient(): Storage {
   const keyJson = process.env.GCS_SERVICE_ACCOUNT_KEY;
   if (keyJson) {
@@ -51,6 +56,24 @@ export function createGcsUploadUrlIssuer(bucketName = process.env.GCS_BUCKET): U
         contentType,
       });
       return { url, expiresAt };
+    },
+  };
+}
+
+export function createGcsObjectStore(bucketName = process.env.GCS_BUCKET): ObjectStore {
+  if (!bucketName) {
+    throw new Error("GCS_BUCKET is not configured.");
+  }
+  cachedStorage ??= createStorageClient();
+  const bucket = cachedStorage.bucket(bucketName);
+
+  return {
+    async download(objectPath) {
+      const [data] = await bucket.file(objectPath).download();
+      return data;
+    },
+    async upload(objectPath, data, contentType) {
+      await bucket.file(objectPath).save(data, { contentType });
     },
   };
 }
