@@ -3,12 +3,14 @@ import GoogleProvider from "next-auth/providers/google";
 import type { PrismaClient, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-export async function resolveUserRole(
+export type SessionUserRecord = { id: string; role: Role };
+
+export async function resolveSessionUser(
   client: PrismaClient,
   email: string,
-): Promise<Role | null> {
+): Promise<SessionUserRecord | null> {
   const user = await client.user.findUnique({ where: { email } });
-  return user?.role ?? null;
+  return user ? { id: user.id, role: user.role } : null;
 }
 
 export function buildAuthOptions(client: PrismaClient): NextAuthOptions {
@@ -28,17 +30,20 @@ export function buildAuthOptions(client: PrismaClient): NextAuthOptions {
     callbacks: {
       async signIn({ user }) {
         if (!user.email) return false;
-        const role = await resolveUserRole(client, user.email);
-        return role !== null;
+        const record = await resolveSessionUser(client, user.email);
+        return record !== null;
       },
       async jwt({ token, user }) {
         if (user?.email) {
-          token.role = await resolveUserRole(client, user.email);
+          const record = await resolveSessionUser(client, user.email);
+          token.userId = record?.id ?? null;
+          token.role = record?.role ?? null;
         }
         return token;
       },
       async session({ session, token }) {
         if (session.user) {
+          session.user.id = (token.userId as string | null) ?? null;
           session.user.role = (token.role as Role | null) ?? null;
         }
         return session;

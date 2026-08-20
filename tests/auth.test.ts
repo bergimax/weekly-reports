@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
-import { buildAuthOptions, resolveUserRole } from "@/lib/auth";
+import { buildAuthOptions, resolveSessionUser } from "@/lib/auth";
 
-function fakePrisma(usersByEmail: Record<string, { role: "TEACHER" | "STUDENT" }>) {
+function fakePrisma(usersByEmail: Record<string, { id: string; role: "TEACHER" | "STUDENT" }>) {
   return {
     user: {
       findUnique: vi.fn(async ({ where: { email } }: { where: { email: string } }) => {
@@ -12,20 +12,23 @@ function fakePrisma(usersByEmail: Record<string, { role: "TEACHER" | "STUDENT" }
   } as unknown as PrismaClient;
 }
 
-describe("resolveUserRole", () => {
-  it("returns the role for a known user", async () => {
-    const client = fakePrisma({ "teacher@example.com": { role: "TEACHER" } });
-    await expect(resolveUserRole(client, "teacher@example.com")).resolves.toBe("TEACHER");
+describe("resolveSessionUser", () => {
+  it("returns the id and role for a known user", async () => {
+    const client = fakePrisma({ "teacher@example.com": { id: "u1", role: "TEACHER" } });
+    await expect(resolveSessionUser(client, "teacher@example.com")).resolves.toEqual({
+      id: "u1",
+      role: "TEACHER",
+    });
   });
 
   it("returns null for an email with no matching User", async () => {
     const client = fakePrisma({});
-    await expect(resolveUserRole(client, "nobody@example.com")).resolves.toBeNull();
+    await expect(resolveSessionUser(client, "nobody@example.com")).resolves.toBeNull();
   });
 });
 
 describe("authOptions.callbacks.signIn", () => {
-  const client = fakePrisma({ "teacher@example.com": { role: "TEACHER" } });
+  const client = fakePrisma({ "teacher@example.com": { id: "u1", role: "TEACHER" } });
   const signIn = buildAuthOptions(client).callbacks!.signIn!;
 
   it("blocks sign-in when no User exists for the Google email (explicit rejection)", async () => {
@@ -48,23 +51,26 @@ describe("authOptions.callbacks.signIn", () => {
 });
 
 describe("authOptions.callbacks.jwt / session (persistence across refreshes)", () => {
-  it("keeps the role on the token after the initial sign-in, without a user object on later calls", async () => {
-    const client = fakePrisma({ "teacher@example.com": { role: "TEACHER" } });
+  it("keeps id/role on the token after the initial sign-in, without a user object on later calls", async () => {
+    const client = fakePrisma({ "teacher@example.com": { id: "u1", role: "TEACHER" } });
     const { jwt, session } = buildAuthOptions(client).callbacks!;
 
-    // Role lookup happens against the real DB via resolveUserRole in the
+    // Role lookup happens against the real DB via resolveSessionUser in the
     // actual callback; here we only exercise the persistence contract:
-    // once `token.role` is set, subsequent refreshes (no `user` argument,
-    // as Auth.js does on every request after the first) must not drop it.
-    let token = { role: "TEACHER" };
+    // once `token.role`/`token.userId` are set, subsequent refreshes (no
+    // `user` argument, as Auth.js does on every request after the first)
+    // must not drop them.
+    let token = { userId: "u1", role: "TEACHER" };
 
     // Simulate a page refresh: jwt callback runs again without `user`.
     // @ts-expect-error - partial args for the test
     token = await jwt({ token });
+    expect(token.userId).toBe("u1");
     expect(token.role).toBe("TEACHER");
 
     // @ts-expect-error - partial args for the test
     const result = (await session({ session: { user: {} }, token })) as import("next-auth").Session;
+    expect(result.user?.id).toBe("u1");
     expect(result.user?.role).toBe("TEACHER");
   });
 });
