@@ -31,6 +31,9 @@ export default async function TeacherDashboardPage() {
   return (
     <main>
       <h1>I miei gruppi</h1>
+      <p>
+        <Link href="/courses">Gestisci corsi e gruppi</Link> · <Link href="/inbox">Posta in arrivo</Link>
+      </p>
       {groups.length === 0 ? (
         <p>Nessun gruppo trovato per i tuoi corsi.</p>
       ) : (

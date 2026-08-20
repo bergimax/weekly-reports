@@ -11,9 +11,26 @@ export type ClassroomStudent = {
   };
 };
 
+export type ClassroomTeacher = {
+  profile: {
+    id: string;
+    emailAddress?: string;
+    name?: { fullName?: string };
+  };
+};
+
 export interface ClassroomClient {
   listCourses(): Promise<ClassroomCourse[]>;
   listStudents(courseId: string): Promise<ClassroomStudent[]>;
+  listTeachers(courseId: string): Promise<ClassroomTeacher[]>;
+  /**
+   * Posts an announcement to the course stream. `studentIds` (Classroom
+   * user ids, i.e. our User.googleId) scopes visibility to just those
+   * students via individualStudentsOptions; omitted means the whole class.
+   * Requires classroom.announcements scope and that the caller is a
+   * teacher of the course -- only teachers can create announcements.
+   */
+  createAnnouncement(courseId: string, text: string, studentIds?: string[]): Promise<void>;
 }
 
 async function fetchAllPages<T>(
@@ -57,5 +74,30 @@ export function createClassroomClient(accessToken: string): ClassroomClient {
         "students",
         accessToken,
       ),
+    listTeachers: (courseId: string) =>
+      fetchAllPages<ClassroomTeacher>(
+        `https://classroom.googleapis.com/v1/courses/${courseId}/teachers`,
+        "teachers",
+        accessToken,
+      ),
+    async createAnnouncement(courseId, text, studentIds) {
+      const res = await fetch(`https://classroom.googleapis.com/v1/courses/${courseId}/announcements`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text,
+          state: "PUBLISHED",
+          ...(studentIds && studentIds.length > 0
+            ? { assigneeMode: "INDIVIDUAL_STUDENTS", individualStudentsOptions: { studentIds } }
+            : {}),
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Classroom API ${res.status} on announcements.create: ${await res.text()}`);
+      }
+    },
   };
 }

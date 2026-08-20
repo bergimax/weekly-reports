@@ -30,6 +30,7 @@ model User {
   role     Role
 
   memberships       GroupMember[]
+  courseMemberships CourseMember[]
   taughtCourses     Course[]   @relation("CourseTeachers")
   feedbacksGiven    Feedback[] @relation("TeacherFeedback")
   feedbacksReceived Feedback[] @relation("TargetUserFeedback")
@@ -43,6 +44,20 @@ model Course {
 
   teachers User[]  @relation("CourseTeachers")
   groups   Group[]
+  members  CourseMember[]
+}
+
+// The course roster (students), populated by classroom-sync.ts (#5/#20).
+// Independent of GroupMember: needed to know who's enrollable into a
+// Group (#19) before any Group exists for the course.
+model CourseMember {
+  id       String @id @default(cuid())
+  course   Course @relation(fields: [courseId], references: [id])
+  courseId String
+  user     User   @relation(fields: [userId], references: [id])
+  userId   String
+
+  @@unique([courseId, userId])
 }
 
 model Group {

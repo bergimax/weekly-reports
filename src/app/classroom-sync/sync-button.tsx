@@ -30,7 +30,7 @@ export function SyncButton() {
       </button>
       {state.status === "done" && (
         <p>
-          Corsi sincronizzati: {state.result.coursesSynced}, studenti: {state.result.studentsSynced}
+          Corsi sincronizzati: {state.result.coursesSynced}, studenti: {state.result.studentsSynced}, professori: {state.result.teachersSynced}
           {state.result.errors.length > 0 && (
             <>
               <br />
