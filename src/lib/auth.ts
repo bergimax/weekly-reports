@@ -19,6 +19,14 @@ export function buildAuthOptions(client: PrismaClient): NextAuthOptions {
       GoogleProvider({
         clientId: process.env.GOOGLE_CLIENT_ID ?? "",
         clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+        authorization: {
+          params: {
+            scope:
+              "openid email profile " +
+              "https://www.googleapis.com/auth/classroom.courses.readonly " +
+              "https://www.googleapis.com/auth/classroom.rosters.readonly",
+          },
+        },
       }),
     ],
     session: {
@@ -33,11 +41,19 @@ export function buildAuthOptions(client: PrismaClient): NextAuthOptions {
         const record = await resolveSessionUser(client, user.email);
         return record !== null;
       },
-      async jwt({ token, user }) {
+      async jwt({ token, user, account }) {
         if (user?.email) {
           const record = await resolveSessionUser(client, user.email);
           token.userId = record?.id ?? null;
           token.role = record?.role ?? null;
+        }
+        // Only present on the initial sign-in redirect from Google; needed
+        // server-side (via next-auth/jwt getToken) to call the Classroom API.
+        // No refresh-token handling: the access token expires after ~1h and
+        // a fresh sign-in is required after that (acceptable for the MVP
+        // sync job, which is a manually triggered, low-frequency action).
+        if (account?.access_token) {
+          token.accessToken = account.access_token;
         }
         return token;
       },
