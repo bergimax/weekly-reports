@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { FeedbackThread } from "@/app/groups/[groupId]/feedback/feedback-thread";
+import { FeedbackThread } from "@/components/feedback-thread";
 import type { MessagesClient, ThreadMessage } from "@/lib/messages-client";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

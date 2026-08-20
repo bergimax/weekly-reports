@@ -3,7 +3,7 @@ import { AuthorizationError, requireGroupMembership } from "@/lib/authorization"
 import { getLatestCycleForGroup } from "@/lib/review-screen";
 import { loadStudentFeedbackView } from "@/lib/student-feedback";
 import { prisma } from "@/lib/prisma";
-import { FeedbackThread } from "./feedback-thread";
+import { FeedbackThread } from "@/components/feedback-thread";
 
 export default async function StudentFeedbackPage({
   params,
