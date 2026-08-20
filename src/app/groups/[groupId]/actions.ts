@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/authorization";
 import { upsertGroupFeedback, upsertIndividualFeedback } from "@/lib/feedback";
+import { notifyGroupFeedback, notifyIndividualFeedback } from "@/lib/classroom-notifications";
+import { createClassroomClient } from "@/lib/classroom-client";
+import { getAccessTokenInServerAction } from "@/lib/server-action-session";
 import { prisma } from "@/lib/prisma";
 
 function readFeedbackFields(formData: FormData) {
@@ -12,6 +15,11 @@ function readFeedbackFields(formData: FormData) {
     score: Number(formData.get("score")),
     comment: String(formData.get("comment") ?? ""),
   };
+}
+
+async function getClassroomClientForNotification() {
+  const accessToken = await getAccessTokenInServerAction();
+  return accessToken ? createClassroomClient(accessToken) : null;
 }
 
 export async function saveGroupFeedbackAction(formData: FormData) {
@@ -24,6 +32,9 @@ export async function saveGroupFeedbackAction(formData: FormData) {
     score,
     comment,
   });
+
+  // #24: best-effort notification, never blocks/fails the save above.
+  await notifyGroupFeedback(prisma, await getClassroomClientForNotification(), cycleId, groupId);
 
   revalidatePath(`/groups/${groupId}`);
 }
@@ -40,6 +51,8 @@ export async function saveIndividualFeedbackAction(formData: FormData) {
     score,
     comment,
   });
+
+  await notifyIndividualFeedback(prisma, await getClassroomClientForNotification(), cycleId, targetUserId);
 
   revalidatePath(`/groups/${groupId}`);
 }
