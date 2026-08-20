@@ -23,6 +23,10 @@ export interface UploadUrlIssuer {
   ): Promise<{ url: string; expiresAt: Date }>;
 }
 
+export interface ReadUrlIssuer {
+  getReadUrl(objectPath: string): Promise<{ url: string; expiresAt: Date }>;
+}
+
 export interface ObjectStore {
   download(objectPath: string): Promise<Buffer>;
   upload(objectPath: string, data: Buffer, contentType: string): Promise<void>;
@@ -54,6 +58,26 @@ export function createGcsUploadUrlIssuer(bucketName = process.env.GCS_BUCKET): U
         action: "write",
         expires: expiresAt,
         contentType,
+      });
+      return { url, expiresAt };
+    },
+  };
+}
+
+export function createGcsReadUrlIssuer(bucketName = process.env.GCS_BUCKET): ReadUrlIssuer {
+  if (!bucketName) {
+    throw new Error("GCS_BUCKET is not configured.");
+  }
+  cachedStorage ??= createStorageClient();
+  const bucket = cachedStorage.bucket(bucketName);
+
+  return {
+    async getReadUrl(objectPath) {
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      const [url] = await bucket.file(objectPath).getSignedUrl({
+        version: "v4",
+        action: "read",
+        expires: expiresAt,
       });
       return { url, expiresAt };
     },
