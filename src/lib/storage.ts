@@ -1,0 +1,56 @@
+import { Storage } from "@google-cloud/storage";
+import type { FileType } from "@prisma/client";
+
+export const CONTENT_TYPE_BY_FILE_TYPE: Record<FileType, string> = {
+  PDF: "application/pdf",
+  DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+export const EXTENSION_BY_FILE_TYPE: Record<FileType, string> = {
+  PDF: "pdf",
+  DOCX: "docx",
+};
+
+/** Deterministic per-cycle path: a re-upload overwrites the same object. */
+export function buildSubmissionObjectPath(cycleId: string, fileType: FileType): string {
+  return `submissions/${cycleId}/submission.${EXTENSION_BY_FILE_TYPE[fileType]}`;
+}
+
+export interface UploadUrlIssuer {
+  getUploadUrl(
+    objectPath: string,
+    contentType: string,
+  ): Promise<{ url: string; expiresAt: Date }>;
+}
+
+function createStorageClient(): Storage {
+  const keyJson = process.env.GCS_SERVICE_ACCOUNT_KEY;
+  if (keyJson) {
+    return new Storage({ credentials: JSON.parse(keyJson) });
+  }
+  // Falls back to Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS, etc).
+  return new Storage();
+}
+
+let cachedStorage: Storage | undefined;
+
+export function createGcsUploadUrlIssuer(bucketName = process.env.GCS_BUCKET): UploadUrlIssuer {
+  if (!bucketName) {
+    throw new Error("GCS_BUCKET is not configured.");
+  }
+  cachedStorage ??= createStorageClient();
+  const bucket = cachedStorage.bucket(bucketName);
+
+  return {
+    async getUploadUrl(objectPath, contentType) {
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      const [url] = await bucket.file(objectPath).getSignedUrl({
+        version: "v4",
+        action: "write",
+        expires: expiresAt,
+        contentType,
+      });
+      return { url, expiresAt };
+    },
+  };
+}
